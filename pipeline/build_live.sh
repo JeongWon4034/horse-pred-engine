@@ -41,9 +41,29 @@ git -C "$TEAM" show origin/develop:docs/dataset/game_holdout.json > "$B/dataset/
 
 # 경마장 표기: 우리 원장 '부경' → 팀 코드가 아는 '부산경남'
 PYTHONUTF8=1 uv run python - <<'PY'
+import os
 import pandas as pd
-d = pd.read_csv("data/raw/ledger_api.csv", dtype=str, low_memory=False)
+d = pd.read_csv("data/raw/ledger_api.csv", dtype=str, low_memory=False, keep_default_na=False)
 d["meet"] = d["meet"].replace({"부경": "부산경남"})
+
+# [사전 예측] PRE_DATE=YYYYMMDD 이면 그날의 예정 경주(ord=0)를 빌더 필터(ord 1~16)에 통과시킨다.
+#   · ord 는 출주번호로 임시 대체 — 라벨이 아니라 통과용. 답이 나오면 원장을 다시 받아 덮는다
+#   · 기록·배당은 비운다. 주로상태·날씨는 같은 날 같은 경마장의 완료 경주 값을 쓴다
+#   · 마체중은 발주 30~40분 전에야 채워진다 — 비어 있으면('0()') 빌더가 NaN 으로 두고 중앙값 대체
+pre = os.environ.get("PRE_DATE")
+if pre:
+    m = (d["rcDate"] == pre) & (d["ord"] == "0")
+    d.loc[m, "ord"] = d.loc[m, "chulNo"]
+    for c in ("rcTime", "winOdds", "plcOdds"):
+        d.loc[m, c] = ""
+    done = d[(d["rcDate"] == pre) & ~m & pd.to_numeric(d["ord"], errors="coerce").between(1, 16)]
+    for meet, g in done.groupby("meet"):
+        last = g.loc[g["rcNo"].astype(int).idxmax()]
+        mm = m & (d["meet"] == meet)
+        d.loc[mm, "track"] = last["track"]
+        d.loc[mm, "weather"] = last["weather"]
+        print(f"  {meet}: 예정 {mm.sum()}행 ← 주로 '{last['track']}' 날씨 '{last['weather']}' ({int(last['rcNo'])}R 기준)")
+    print(f"사전 예측 대상 {pre}: {m.sum()}행")
 d.to_csv("data/build/data/raw/ledger_2010_2026.csv", index=False, encoding="utf-8-sig")
 print(f"원장 {len(d):,}행 배치")
 PY
