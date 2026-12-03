@@ -53,16 +53,22 @@ d["meet"] = d["meet"].replace({"부경": "부산경남"})
 pre = os.environ.get("PRE_DATE")
 if pre:
     m = (d["rcDate"] == pre) & (d["ord"] == "0")
+    fin = pd.to_numeric(d["ord"], errors="coerce").between(1, 16)   # ord 를 덮기 전에 완료 여부를 잡아둔다
     d.loc[m, "ord"] = d.loc[m, "chulNo"]
     for c in ("rcTime", "winOdds", "plcOdds"):
         d.loc[m, c] = ""
-    done = d[(d["rcDate"] == pre) & ~m & pd.to_numeric(d["ord"], errors="coerce").between(1, 16)]
-    for meet, g in done.groupby("meet"):
-        last = g.loc[g["rcNo"].astype(int).idxmax()]
+    for meet in d.loc[m, "meet"].unique():
         mm = m & (d["meet"] == meet)
+        g = d[(d["rcDate"] == pre) & fin & (d["meet"] == meet)]
+        src = f"{pre} "
+        if g.empty:                                       # 오늘 끝난 경주가 없으면 그 경마장 직전 개최일
+            g = d[(d["rcDate"] < pre) & fin & (d["meet"] == meet)]
+            g = g[g["rcDate"] == g["rcDate"].max()]
+            src = f"직전 개최일 {g['rcDate'].iloc[0]} "
+        last = g.loc[g["rcNo"].astype(int).idxmax()]
         d.loc[mm, "track"] = last["track"]
         d.loc[mm, "weather"] = last["weather"]
-        print(f"  {meet}: 예정 {mm.sum()}행 ← 주로 '{last['track']}' 날씨 '{last['weather']}' ({int(last['rcNo'])}R 기준)")
+        print(f"  {meet}: 예정 {mm.sum()}행 ← 주로 '{last['track']}' 날씨 '{last['weather']}' ({src}{int(last['rcNo'])}R 기준)")
     print(f"사전 예측 대상 {pre}: {m.sum()}행")
 d.to_csv("data/build/data/raw/ledger_2010_2026.csv", index=False, encoding="utf-8-sig")
 print(f"원장 {len(d):,}행 배치")

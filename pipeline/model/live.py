@@ -35,7 +35,9 @@ LIVE = DATA / "build" / "dataset" / "v2" / "model"
 
 
 def load_target(date: int, meet: str | None) -> pd.DataFrame:
-    df = S.clean(pd.read_parquet(LIVE / "new.parquet"))
+    # clean() 을 걸지 않는다 — 체크포인트는 팀 load()(f17ca36, usable 만) 의 raw 표기로 학습됐다.
+    # 통합하면 '제4등급'→'제4' 가 원핫 어휘 밖으로 나가고 '국6등급'→'국6' 은 2010년대 표기 칸에 꽂힌다.
+    df = pd.read_parquet(LIVE / "new.parquet")
     df = df[df["rcDate"] == date]
     if meet:
         code = {"서울": 1, "제주": 2, "부산경남": 3, "부경": 3}[meet]
